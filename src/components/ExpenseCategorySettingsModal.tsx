@@ -6,11 +6,13 @@ import type { ExpenseCategoryRecord } from "@/lib/expense-categories";
 type CategoryForm = {
   displayName: string;
   defaultPayee: string;
+  sortOrder: string;
 };
 
 const emptyForm: CategoryForm = {
   displayName: "",
-  defaultPayee: ""
+  defaultPayee: "",
+  sortOrder: ""
 };
 
 async function readApiError(response: Response) {
@@ -54,7 +56,8 @@ export function ExpenseCategorySettingsModal({
     setEditingKey(category.category_key);
     setForm({
       displayName: category.display_name,
-      defaultPayee: category.default_payee ?? ""
+      defaultPayee: category.default_payee ?? "",
+      sortOrder: String(category.sort_order)
     });
     setError("");
     setNotice("");
@@ -82,7 +85,8 @@ export function ExpenseCategorySettingsModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           display_name: displayName,
-          default_payee: form.defaultPayee.trim() || null
+          default_payee: form.defaultPayee.trim() || null,
+          ...(editingKey ? { sort_order: Number(form.sortOrder) } : {})
         })
       }
     );
@@ -238,6 +242,24 @@ export function ExpenseCategorySettingsModal({
                 className="mt-2 w-full rounded-md border border-stone-300 px-3 py-2.5 text-sm outline-none transition focus:border-pine focus:ring-2 focus:ring-pine/20"
               />
             </label>
+            {editingKey ? (
+              <label className="text-sm font-medium text-ink">
+                排序（数字越小越靠前）
+                <input
+                  type="number"
+                  min={0}
+                  max={2147483640}
+                  step={1}
+                  required
+                  value={form.sortOrder}
+                  disabled={isSaving}
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, sortOrder: event.target.value }))
+                  }
+                  className="mt-2 w-full rounded-md border border-stone-300 px-3 py-2.5 text-sm outline-none focus:border-pine focus:ring-2 focus:ring-pine/20"
+                />
+              </label>
+            ) : null}
             <div className="flex gap-2">
               <button
                 type="submit"

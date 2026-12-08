@@ -64,6 +64,7 @@ export async function PATCH(request: Request, context: RouteContext) {
     display_name?: string;
     default_payee?: string | null;
     is_active?: boolean;
+    sort_order?: number;
   } = {};
 
   if (Object.hasOwn(body, "display_name")) {
@@ -102,6 +103,19 @@ export async function PATCH(request: Request, context: RouteContext) {
     }
 
     updates.is_active = body.is_active;
+  }
+
+  if (Object.hasOwn(body, "sort_order")) {
+    const sortOrder = body.sort_order;
+    if (
+      typeof sortOrder !== "number" ||
+      !Number.isInteger(sortOrder) ||
+      sortOrder < 0 ||
+      sortOrder > 2147483640
+    ) {
+      return NextResponse.json({ error: "排序必须是有效的非负整数。" }, { status: 400 });
+    }
+    updates.sort_order = sortOrder;
   }
 
   if (Object.keys(updates).length === 0) {
