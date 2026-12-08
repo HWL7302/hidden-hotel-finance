@@ -54,7 +54,7 @@ const emptyForm: ExpenseFormState = {
   category: "",
   amount: "",
   payee: "",
-  paymentMethod: "",
+  paymentMethod: "微信",
   includedInMonthlyCost: true,
   note: ""
 };
@@ -116,6 +116,7 @@ export function ExpenseManager({
     ExpenseCategoryRecord[]
   >(fallbackExpenseCategories);
   const [form, setForm] = useState<ExpenseFormState>(emptyForm);
+  const [lastNewExpenseDate, setLastNewExpenseDate] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState(storeLoadError);
   const [notice, setNotice] = useState("");
@@ -270,6 +271,9 @@ export function ExpenseManager({
     key: K,
     value: ExpenseFormState[K]
   ) {
+    if (key === "date" && !editingId && typeof value === "string" && value) {
+      setLastNewExpenseDate(value);
+    }
     setForm((current) => ({ ...current, [key]: value }));
   }
 
@@ -278,7 +282,7 @@ export function ExpenseManager({
     setEvidenceFile(null);
     setIsPayeeManuallyEdited(false);
     setFileInputKey((current) => current + 1);
-    setForm({ ...emptyForm, date: todayValue() });
+    setForm({ ...emptyForm, date: lastNewExpenseDate || todayValue() });
   }
 
   function handleEvidenceFileChange(event: ChangeEvent<HTMLInputElement>) {
