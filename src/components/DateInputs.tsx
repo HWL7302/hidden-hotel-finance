@@ -133,6 +133,7 @@ export function MonthInput(props: MonthSelectProps) {
     ...selectProps
   } = props;
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const optionsRef = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const options = useMemo(() => buildMonthOptions(), []);
   const initialValue =
@@ -143,6 +144,19 @@ export function MonthInput(props: MonthSelectProps) {
         : options[0];
   const [internalValue, setInternalValue] = useState(initialValue);
   const selectedValue = typeof value === "string" ? value : internalValue;
+
+  useEffect(() => {
+    const list = optionsRef.current;
+    if (!isOpen || !list) return;
+
+    const today = new Date();
+    const currentMonth = formatMonthOption(today.getFullYear(), today.getMonth() + 1);
+    const firstCurrentOrLater = options.findIndex((option) => option >= currentMonth);
+    const currentIndex = firstCurrentOrLater === -1 ? options.length - 1 : firstCurrentOrLater;
+    const firstVisibleIndex = Math.max(0, Math.min(currentIndex - 3, options.length - 6));
+    const firstVisible = list.children[firstVisibleIndex] as HTMLElement | undefined;
+    if (firstVisible) list.scrollTop = firstVisible.offsetTop;
+  }, [isOpen, options]);
 
   useEffect(() => {
     function handlePointerDown(event: PointerEvent) {
@@ -191,13 +205,13 @@ export function MonthInput(props: MonthSelectProps) {
         {selectedValue}
       </button>
       {isOpen ? (
-        <div className="absolute z-20 mt-1 max-h-[13.5rem] w-full overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 text-sm shadow-lg">
+        <div ref={optionsRef} className="absolute z-20 mt-1 max-h-[calc(12rem+2px)] w-full overflow-y-auto rounded-lg border border-slate-200 bg-white text-sm shadow-lg">
           {options.map((option) => (
             <button
               key={option}
               type="button"
               onClick={() => handleSelect(option)}
-              className={`block w-full px-3 py-2 text-left hover:bg-slate-50 ${
+              className={`block h-8 w-full px-3 text-left hover:bg-slate-50 ${
                 option === selectedValue ? "bg-pine/10 font-medium text-ink" : ""
               }`}
             >
