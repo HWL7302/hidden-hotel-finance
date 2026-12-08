@@ -6,13 +6,11 @@ import type { ExpenseCategoryRecord } from "@/lib/expense-categories";
 type CategoryForm = {
   displayName: string;
   defaultPayee: string;
-  sortOrder: string;
 };
 
 const emptyForm: CategoryForm = {
   displayName: "",
-  defaultPayee: "",
-  sortOrder: ""
+  defaultPayee: ""
 };
 
 async function readApiError(response: Response) {
@@ -36,6 +34,7 @@ export function ExpenseCategorySettingsModal({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
 
   async function sendRequest(input: string, init: RequestInit) {
     try {
@@ -56,8 +55,7 @@ export function ExpenseCategorySettingsModal({
     setEditingKey(category.category_key);
     setForm({
       displayName: category.display_name,
-      defaultPayee: category.default_payee ?? "",
-      sortOrder: String(category.sort_order)
+      defaultPayee: category.default_payee ?? ""
     });
     setError("");
     setNotice("");
@@ -85,8 +83,7 @@ export function ExpenseCategorySettingsModal({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           display_name: displayName,
-          default_payee: form.defaultPayee.trim() || null,
-          ...(editingKey ? { sort_order: Number(form.sortOrder) } : {})
+          default_payee: form.defaultPayee.trim() || null
         })
       }
     );
@@ -169,6 +166,81 @@ export function ExpenseCategorySettingsModal({
     }
   }
 
+  async function moveCategory(from: number, to: number) {
+    if (isSaving || from === to || to < 0 || to >= categories.length) return;
+    const ordered = [...categories];
+    const [moved] = ordered.splice(from, 1);
+    ordered.splice(to, 0, moved);
+    setIsSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      for (const [index, category] of ordered.entries()) {
+        const sortOrder = (index + 1) * 10;
+        if (category.sort_order === sortOrder) continue;
+        const response = await fetch(
+          `/api/expense-categories/${encodeURIComponent(category.category_key)}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sort_order: sortOrder })
+          }
+        );
+        if (!response.ok) throw new Error(await readApiError(response));
+      }
+      setNotice("分类顺序已保存。");
+    } catch {
+      setError("分类排序未完整保存，请核对当前顺序后重试。");
+    } finally {
+      try {
+        await onCategoriesChanged();
+      } finally {
+        setIsSaving(false);
+      }
+    }
+  }
+
+  function targetIndex(x: number, y: number) {
+    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-category-index]");
+    return row ? Number(row.dataset.categoryIndex) : null;
+  }
+
+  function dragHandle(category: ExpenseCategoryRecord, index: number) {
+    return (
+      <button
+        type="button"
+        disabled={isSaving}
+        title="拖动排序，或按上下方向键"
+        aria-label={`调整 ${category.display_name} 的顺序`}
+        className="size-10 shrink-0 touch-none select-none rounded-md text-lg text-stone-600 hover:bg-slate-100 enabled:cursor-grab enabled:active:cursor-grabbing disabled:opacity-50"
+        onPointerDown={(event) => {
+          if (!event.isPrimary || event.button !== 0) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          setDropIndex(index);
+        }}
+        onPointerMove={(event) => {
+          if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+            setDropIndex(targetIndex(event.clientX, event.clientY));
+          }
+        }}
+        onLostPointerCapture={() => setDropIndex(null)}
+        onPointerUp={(event) => {
+          if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+          const target = targetIndex(event.clientX, event.clientY);
+          setDropIndex(null);
+          if (target !== null) void moveCategory(index, target);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+          event.preventDefault();
+          void moveCategory(index, index + (event.key === "ArrowUp" ? -1 : 1));
+        }}
+      >
+        <span aria-hidden="true">☰</span>
+      </button>
+    );
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4"
@@ -242,24 +314,6 @@ export function ExpenseCategorySettingsModal({
                 className="mt-2 w-full rounded-md border border-stone-300 px-3 py-2.5 text-sm outline-none transition focus:border-pine focus:ring-2 focus:ring-pine/20"
               />
             </label>
-            {editingKey ? (
-              <label className="text-sm font-medium text-ink">
-                排序（数字越小越靠前）
-                <input
-                  type="number"
-                  min={0}
-                  max={2147483640}
-                  step={1}
-                  required
-                  value={form.sortOrder}
-                  disabled={isSaving}
-                  onChange={(event) =>
-                    setForm((current) => ({ ...current, sortOrder: event.target.value }))
-                  }
-                  className="mt-2 w-full rounded-md border border-stone-300 px-3 py-2.5 text-sm outline-none focus:border-pine focus:ring-2 focus:ring-pine/20"
-                />
-              </label>
-            ) : null}
             <div className="flex gap-2">
               <button
                 type="submit"
@@ -289,11 +343,13 @@ export function ExpenseCategorySettingsModal({
                   <th className="px-4 py-3 font-semibold">默认收款方</th>
                   <th className="px-4 py-3 font-semibold">状态</th>
                   <th className="px-4 py-3 font-semibold">操作</th>
+                  <th className="px-2 py-3 font-semibold">排序</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {categories.map((category) => (
-                  <tr key={category.category_key}>
+                {categories.map((category, index) => (
+                  <tr key={category.category_key} data-category-index={index}
+                    className={dropIndex === index ? "bg-pine/10" : undefined}>
                     <td className="px-4 py-3 font-medium text-ink">
                       {category.display_name}
                     </td>
@@ -331,6 +387,7 @@ export function ExpenseCategorySettingsModal({
                         </button>
                       </div>
                     </td>
+                    <td className="px-2">{dragHandle(category, index)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -338,10 +395,11 @@ export function ExpenseCategorySettingsModal({
           </div>
 
           <div className="mt-5 space-y-3 md:hidden">
-            {categories.map((category) => (
+            {categories.map((category, index) => (
               <div
                 key={category.category_key}
-                className="rounded-md border border-slate-200 p-4"
+                data-category-index={index}
+                className={`rounded-md border border-slate-200 p-4 ${dropIndex === index ? "bg-pine/10" : ""}`}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -355,6 +413,7 @@ export function ExpenseCategorySettingsModal({
                   <span className="shrink-0 text-xs text-stone-600">
                     {category.is_active ? "启用" : "停用"}
                   </span>
+                  {dragHandle(category, index)}
                 </div>
                 <div className="mt-4 flex flex-wrap gap-2">
                   <button
