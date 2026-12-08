@@ -141,6 +141,9 @@ export function IncomeManager({
   );
   const [incomes, setIncomes] = useState<IncomeRecord[]>([]);
   const [form, setForm] = useState<IncomeFormState>(emptyForm);
+  const [lastNewIncomeSelection, setLastNewIncomeSelection] = useState<
+    Partial<Pick<IncomeFormState, "date" | "settlementPeriod">>
+  >({});
   const [editingId, setEditingId] = useState<string | null>(null);
   const [error, setError] = useState(storeLoadError);
   const [notice, setNotice] = useState("");
@@ -255,6 +258,13 @@ export function IncomeManager({
     key: K,
     value: IncomeFormState[K]
   ) {
+    if (
+      !editingId &&
+      (key === "date" || key === "settlementPeriod") &&
+      value
+    ) {
+      setLastNewIncomeSelection((current) => ({ ...current, [key]: value }));
+    }
     setForm((current) => ({ ...current, [key]: value }));
   }
 
@@ -280,7 +290,8 @@ export function IncomeManager({
       date: todayValue(),
       feeAmount: "",
       netAmount: "0.00",
-      settlementPeriod: month
+      settlementPeriod: month,
+      ...lastNewIncomeSelection
     });
   }
 
@@ -484,6 +495,17 @@ export function IncomeManager({
     setIsSaving(false);
     setNotice(editingId ? "收入记录已更新。" : "收入记录已新增。");
     resetForm();
+    if (!editingId) {
+      setLastNewIncomeSelection({
+        date: form.date,
+        settlementPeriod: form.settlementPeriod
+      });
+      setForm((current) => ({
+        ...current,
+        date: form.date,
+        settlementPeriod: form.settlementPeriod
+      }));
+    }
 
     if (businessMonth !== month) {
       const nextSearchParams = new URLSearchParams(searchParams.toString());
