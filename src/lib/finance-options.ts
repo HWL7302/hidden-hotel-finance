@@ -25,6 +25,7 @@ export const paymentMethodOptions = [
   "支付宝",
   "现金",
   "银行转账",
+  "多多钱包支付",
   "其他"
 ];
 
